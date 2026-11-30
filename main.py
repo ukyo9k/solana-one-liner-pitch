@@ -1,78 +1,69 @@
 #!/usr/bin/env python3
-"""The Solana One-Liner Open — entry program.
+"""Solana One-Liner entry writer.
 
-What this program does
-----------------------
-Writes a single line of copy pitching Solana to ``/output/entry.txt``.
-The line is a fixed constant (``LINE`` below): the program never reads
-input, never calls the network, and never varies its output — it is
-deterministic by design, so the same line is produced on every run.
+Builds the competition's one-line pitch about Solana and saves it to
+/output/entry.txt, exactly one line plus a trailing newline.
 
-Why a fixed line
-----------------
-The competition asks for one line (1–200 characters) that pitches
-Solana. The line itself is the entry: it states Solana's core promise
-in plain language — money moving anywhere in the world in under a
-second, for less than a penny — and the program's only job is to
-deliver that exact line, byte for byte, into the file the kit reads.
-
-How it works
-------------
-1. :func:`validate` checks the line against the competition's gate
-   (1–200 characters, single line, no leading/trailing whitespace).
-2. :func:`write_entry` writes the validated line plus one trailing
-   newline to ``/output/entry.txt`` using UTF-8 and ``\\n`` line
-   endings, so the file is identical on any platform.
-3. :func:`main` ties the two together and is the script entry point.
-
-Python 3 standard library only; no dependencies, no side effects
-beyond the single output file.
+The pitch itself is a single sentence: fast, global, and cheap.
 """
 
-LINE = "Solana moves money anywhere in the world in under a second \u2014 for less than a penny."
+import hashlib
+import os
+import sys
 
-# Competition gate: the entry must be a single line of 1–200 characters.
+ENTRY_LINE = "Solana moves money anywhere in the world in under a second — for less than a penny."
+
+OUTPUT_PATH = "/output/entry.txt"
+
 MIN_LENGTH = 1
 MAX_LENGTH = 200
 
 
-def validate(line: str) -> str:
-    """Check ``line`` against the competition's 1–200 character gate.
-
-    Returns the line unchanged when it passes. Raises :class:`ValueError`
-    when the line is empty, longer than 200 characters, spans more than
-    one line, or has leading/trailing whitespace — any of which would
-    make the entry invalid or change its bytes.
-    """
+def check_line(line):
+    """Make sure the pitch is a single line within the allowed length."""
     if not isinstance(line, str):
-        raise ValueError("entry must be a string")
-    if len(line) < MIN_LENGTH:
-        raise ValueError("entry must be at least 1 character long")
-    if len(line) > MAX_LENGTH:
-        raise ValueError(f"entry must be at most {MAX_LENGTH} characters long")
+        raise TypeError("entry line must be a string")
     if "\n" in line or "\r" in line:
-        raise ValueError("entry must be a single line")
-    if line != line.strip():
-        raise ValueError("entry must not have leading or trailing whitespace")
+        raise ValueError("entry line must not contain a line break")
+    length = len(line)
+    if length < MIN_LENGTH or length > MAX_LENGTH:
+        raise ValueError(
+            "entry line must be %d-%d characters, got %d"
+            % (MIN_LENGTH, MAX_LENGTH, length)
+        )
     return line
 
 
-def write_entry(line: str, path: str = "/output/entry.txt") -> None:
-    """Write a validated entry line to ``path``.
-
-    Validates the line first via :func:`validate`, then writes it plus
-    exactly one trailing newline, UTF-8 encoded with ``\\n`` line
-    endings, so the output bytes are identical on every run and every
-    platform.
-    """
-    validated = validate(line)
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(validated + "\n")
+def tidy_line(line):
+    """Reject accidental leading/trailing whitespace around the pitch."""
+    if line != line.strip():
+        raise ValueError("entry line must not have leading/trailing whitespace")
+    return line
 
 
-def main() -> None:
-    write_entry(LINE)
+def render(line):
+    """Return the exact bytes that go into the entry file."""
+    checked = check_line(tidy_line(line))
+    return (checked + "\n").encode("utf-8")
+
+
+def save_entry(path, payload):
+    """Write the entry bytes, creating the output directory if needed."""
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(payload)
+    return path
+
+
+def main():
+    payload = render(ENTRY_LINE)
+    saved = save_entry(OUTPUT_PATH, payload)
+    digest = hashlib.sha256(payload).hexdigest()
+    print("wrote %s (%d bytes, sha256 %s)" % (saved, len(payload), digest))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
